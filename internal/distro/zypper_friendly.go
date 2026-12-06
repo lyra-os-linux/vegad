@@ -26,7 +26,7 @@ const (
 // the exit status stays reachable through Unwrap.
 type ZypperError struct {
 	// Kind is one of: locked, download, repository, conflict, not-found,
-	// disk-space, signature, script.
+	// disk-space, signature, repository-key, script.
 	Kind    string
 	Message string
 	err     error
@@ -93,6 +93,11 @@ func classifyZypperFailure(err error, detail string) *ZypperError {
 		return &ZypperError{Kind: "locked", Message: "Outro programa está instalando ou atualizando pacotes neste momento (por exemplo, a verificação automática de atualizações). Aguarde alguns instantes e tente novamente."}
 	case has(zypperSpaceTexts):
 		return &ZypperError{Kind: "disk-space", Message: "Não há espaço livre suficiente no disco para concluir a operação. Libere espaço (em Limpeza, por exemplo) e tente novamente."}
+	case has(zypperSignTexts) && zypperMentionsMetadata(detail):
+		// The repository's metadata (repomd.xml), not a package, failed the
+		// signature check: its signing key was never approved or has changed.
+		// Retrying later never helps; the key must be reviewed and approved.
+		return &ZypperError{Kind: "repository-key", Message: repositoryKeyFailureMessage(detail)}
 	case has(zypperSignTexts):
 		what := "um dos pacotes"
 		if pkg, _ := zypperPackageURL(detail); pkg != "" {
@@ -142,6 +147,14 @@ func repositoryFailureMessage(detail string) string {
 		}
 	}
 	return fmt.Sprintf("Não foi possível acessar %s: o servidor não respondeu ou a conexão falhou. Verifique a internet e tente novamente em alguns minutos.", which)
+}
+
+func repositoryKeyFailureMessage(detail string) string {
+	which := "um dos repositórios"
+	if match := zypperRepoNameRe.FindStringSubmatch(detail); match != nil {
+		which = "o repositório " + match[1]
+	}
+	return fmt.Sprintf("Não foi possível verificar %s: a chave de assinatura dele ainda não foi aprovada ou mudou. Por segurança, nada foi instalado dele. Instale de novo pelo Vega para conferir e aprovar a chave.", which)
 }
 
 // zypperPackageURL returns the package name and host of the first *.rpm URL

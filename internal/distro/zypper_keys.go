@@ -42,6 +42,58 @@ func repoKeyOutput(args ...string) (string, error) {
 	return string(out), err
 }
 
+// repoAliasForURL finds, in `zypper --xmlout repos --details`, the repository
+// whose base URL is url (ignoring a trailing slash and the case of scheme and
+// host) and reports its alias and whether it is enabled; alias is "" when
+// none matches.
+func repoAliasForURL(data, url string) (alias string, enabled bool, err error) {
+	want := normalizeRepoURL(url)
+	decoder := xml.NewDecoder(strings.NewReader(data))
+	for {
+		token, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			return "", false, nil
+		}
+		if err != nil {
+			return "", false, err
+		}
+		start, ok := token.(xml.StartElement)
+		if !ok || start.Name.Local != "repo" {
+			continue
+		}
+		var found, state string
+		for _, attr := range start.Attr {
+			switch attr.Name.Local {
+			case "alias":
+				found = attr.Value
+			case "enabled":
+				state = attr.Value
+			}
+		}
+		var body struct {
+			URLs []string `xml:"url"`
+		}
+		if err := decoder.DecodeElement(&body, &start); err != nil {
+			return "", false, err
+		}
+		for _, candidate := range body.URLs {
+			if found != "" && normalizeRepoURL(candidate) == want {
+				return found, state == "1" || state == "true", nil
+			}
+		}
+	}
+}
+
+func normalizeRepoURL(raw string) string {
+	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
+	scheme, rest, ok := strings.Cut(raw, "://")
+	if !ok {
+		return raw
+	}
+	host, path, _ := strings.Cut(rest, "/")
+	return strings.ToLower(scheme) + "://" + strings.ToLower(host) + "/" + path
+}
+
 func parseRepoKeyIdentity(data, alias string) (repoKeyIdentity, error) {
 	decoder := xml.NewDecoder(strings.NewReader(data))
 	for {
