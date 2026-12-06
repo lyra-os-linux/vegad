@@ -657,6 +657,30 @@ func (z *zypperBackend) AddRepo(name, url string, report ProgressFunc) error {
 	z.keyMu.Lock()
 	defer z.keyMu.Unlock()
 	report(0, "Adicionando repositório...")
+	// The same source may already be registered under another alias (the
+	// vendor's own .repo file, as with packages.microsoft.com). Adding it
+	// again would duplicate it; check its key under the alias it has.
+	listing, err := z.repoKeyOutput("--xmlout", "--non-interactive", "repos", "--details")
+	if err != nil {
+		return fmt.Errorf("consultar repositórios: %w — %s", err, strings.TrimSpace(listing))
+	}
+	existing, enabled, err := repoAliasForURL(listing, url)
+	if err != nil {
+		return fmt.Errorf("consultar repositórios: %w", err)
+	}
+	if existing != "" {
+		if !enabled {
+			if out, err := zypperOutputC("--non-interactive", "modifyrepo", "--enable", "--", existing); err != nil {
+				return explainZypperError(fmt.Errorf("zypper modifyrepo %s: %w — %s", existing, err, out), out)
+			}
+		}
+		report(50, "Atualizando metadados do repositório...")
+		if err := z.proposeRepoKey(existing); err != nil {
+			return err
+		}
+		report(100, "Repositório já estava cadastrado")
+		return nil
+	}
 	out, err := zypperOutputC("--non-interactive", "addrepo", "--refresh", "--", url, name)
 	if err != nil {
 		return explainZypperError(fmt.Errorf("zypper addrepo %s: %w — %s", name, err, out), out)
@@ -672,9 +696,20 @@ func (z *zypperBackend) AddRepo(name, url string, report ProgressFunc) error {
 
 // TrustRepoKey answers only the specific signing-key prompt reviewed by the
 // caller. It never enables blanket import or disables signature verification.
+// An empty keyId only checks the repository: it refreshes when its key is
+// already trusted, and otherwise proposes the key (UntrustedKeyError) for
+// the caller to review, as for a repository with no expected fingerprint.
 func (z *zypperBackend) TrustRepoKey(repo, keyId string, report ProgressFunc) error {
 	z.keyMu.Lock()
 	defer z.keyMu.Unlock()
+	if strings.TrimSpace(keyId) == "" {
+		report(0, "Conferindo a chave do repositório...")
+		if err := z.proposeRepoKey(repo); err != nil {
+			return err
+		}
+		report(100, "Repositório confiável e atualizado")
+		return nil
+	}
 	fingerprint, err := normalizeKeyFingerprint(keyId)
 	if err != nil {
 		return err

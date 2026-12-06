@@ -175,3 +175,44 @@ func TestRepoKeyIdentityChangesWithURLAndSecurityPolicy(t *testing.T) {
 		t.Fatal("unknown alias accepted")
 	}
 }
+
+// The .NET repository registered by hand from Microsoft's prod.repo has the
+// alias packages-microsoft-com-prod; Vega asks for microsoft-prod at the same
+// URL (without the trailing slash here) and must reuse it, not duplicate it.
+func TestRepoAliasForURLFindsSameSourceUnderOtherAlias(t *testing.T) {
+	listing := `<?xml version='1.0'?>
+<stream>
+<repo-list>
+<repo alias="code" name="Visual Studio Code" type="rpm-md" priority="90" enabled="1" autorefresh="1" gpgcheck="1">
+<url>https://packages.microsoft.com/yumrepos/vscode</url>
+</repo>
+<repo alias="packages-microsoft-com-prod" name="Microsoft Production" type="rpm-md" priority="99" enabled="1" autorefresh="0" gpgcheck="1" repo_gpgcheck="1" gpgkey="https://packages.microsoft.com/keys/microsoft-2025.asc">
+<url>https://packages.microsoft.com/opensuse/16/prod/</url>
+<extra key="sslverify">1</extra>
+</repo>
+<repo alias="off" name="Disabled" type="rpm-md" enabled="0">
+<url>HTTPS://Example.invalid/repo/</url>
+</repo>
+</repo-list>
+</stream>`
+	cases := []struct {
+		url     string
+		alias   string
+		enabled bool
+	}{
+		{"https://packages.microsoft.com/opensuse/16/prod", "packages-microsoft-com-prod", true},
+		{"https://packages.microsoft.com/opensuse/16/prod/", "packages-microsoft-com-prod", true},
+		{"https://example.invalid/repo", "off", false},
+		{"https://packages.microsoft.com/opensuse/16/prod/x", "", false},
+		{"https://packages.microsoft.com/yumrepos/edge", "", false},
+	}
+	for _, tc := range cases {
+		alias, enabled, err := repoAliasForURL(listing, tc.url)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.url, err)
+		}
+		if alias != tc.alias || enabled != tc.enabled {
+			t.Fatalf("%s: alias=%q enabled=%v; want %q %v", tc.url, alias, enabled, tc.alias, tc.enabled)
+		}
+	}
+}

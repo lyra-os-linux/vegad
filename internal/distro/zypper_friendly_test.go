@@ -72,6 +72,9 @@ func TestExplainZypperErrorKinds(t *testing.T) {
 		{"disk space", 8, "Installation of dotnet-sdk-10.0 failed: No space left on device", "disk-space", "espaço livre suficiente"},
 		{"signature", 8, "Signature verification failed for file 'dotnet-sdk-10.0-10.0.403-1.x86_64.rpm' from repository 'microsoft-prod'.", "signature", "autenticidade de um dos pacotes"},
 		{"signature with URL", 8, "File 'https://packages.microsoft.com/opensuse/16/prod/Packages/d/dotnet-host-10.0.14-1.x86_64.rpm' is not signed.", "signature", "autenticidade de dotnet-host"},
+		// 05/12/2026: microsoft-prod was added but its key never approved, so
+		// installing dotnet-sdk-8.0 was told to "try again later".
+		{"repository key", 104, "Repository 'microsoft-prod' is invalid.\n[microsoft-prod|https://packages.microsoft.com/opensuse/16/prod/] Failed to retrieve new repository metadata.\nHistory:\n - Signature verification failed for repomd.xml\nPlease check if the URIs defined for this repository are pointing to a valid repository.\nSome of the repositories have not been refreshed because of an error.\nNo provider of 'dotnet-sdk-8.0' found.", "repository-key", "verificar o repositório microsoft-prod: a chave de assinatura dele ainda não foi aprovada"},
 		{"not found", 104, "Package 'dotnet-sdk-11.0' not found.", "not-found", "O pacote dotnet-sdk-11.0 não foi encontrado"},
 		{"not found without name", 104, "", "not-found", "O pacote pedido não foi encontrado"},
 		{"script", 107, "warning: %post(dotnet-sdk-10.0) scriptlet failed, exit status 1", "script", "um script de instalação"},

@@ -29,12 +29,14 @@ type PackageBackend interface {
 	ListRepos() ([]RepositoryRef, error)
 	SetRepoEnabled(repo string, enabled bool) error
 	// AddRepo registers a new repository named name pointing at url and
-	// tries to refresh it. Returns *UntrustedKeyError (use errors.As) when
+	// tries to refresh it; a repository already registered at url under
+	// another alias is reused (and enabled) instead of duplicated. Returns *UntrustedKeyError (use errors.As) when
 	// the repo's signing key needs the caller to approve it via
 	// TrustRepoKey before the repo is actually usable.
 	AddRepo(name, url string, report ProgressFunc) error
 	// TrustRepoKey imports/trusts keyId (as previously reported via
-	// *UntrustedKeyError) and retries refreshing repo.
+	// *UntrustedKeyError) and retries refreshing repo. An empty keyId only
+	// checks repo: nil when its key is trusted, else *UntrustedKeyError.
 	TrustRepoKey(repo, keyId string, report ProgressFunc) error
 }
 

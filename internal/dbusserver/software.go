@@ -876,7 +876,8 @@ func (s *SoftwareService) signalPendingKey(txID uint32, err error) {
 // Without a matching pending approval (a repository registered by a package,
 // such as vscode-repo or cursor-repo, or a daemon restart) the backend
 // proposes the repository's key again; that also fires RepoKeyPending, so
-// the UI can show the fingerprint and call TrustRepoKey once more.
+// the UI can show the fingerprint and call TrustRepoKey once more. An empty
+// keyId asks only for that check, for a repository with no expected key.
 func (s *SoftwareService) TrustRepoKey(sender dbus.Sender, repo, keyId string) (uint32, *dbus.Error) {
 	s.activity.Touch()
 	if err := requireFirstUpdateIdle(); err != nil {
